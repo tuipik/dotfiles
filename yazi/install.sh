@@ -9,7 +9,8 @@ DOTFILES_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$DOTFILES_DIR/lib/distro.sh"
 
 YAZI_SOURCE="$SCRIPT_DIR"
-YAZI_TARGET="$HOME/.config/yazi"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
+YAZI_TARGET="$CONFIG_DIR/yazi"
 
 log() {
     printf '\n==> %s\n' "$1"
@@ -132,7 +133,7 @@ fi
 
 log "Configuring Yazi"
 
-mkdir -p "$HOME/.config"
+mkdir -p "$CONFIG_DIR"
 
 if [ -L "$YAZI_TARGET" ]; then
     current_target="$(readlink -f "$YAZI_TARGET")"

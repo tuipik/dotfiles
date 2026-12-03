@@ -9,10 +9,18 @@ DOTFILES_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$DOTFILES_DIR/lib/distro.sh"
 
 NVIM_SOURCE="$SCRIPT_DIR"
-NVIM_TARGET="$HOME/.config/nvim"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
+NVIM_TARGET="$CONFIG_DIR/nvim"
 
-NVIM_INSTALL_DIR="/opt/nvim-linux-x86_64"
-NVIM_URL="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz"
+machine="$(uname -m)"
+case "$machine" in
+    x86_64) arch=x86_64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) echo "Unsupported Neovim architecture: $machine" >&2; exit 1 ;;
+esac
+
+asset="nvim-linux-$arch"
+NVIM_URL="https://github.com/neovim/neovim/releases/latest/download/$asset.tar.gz"
 
 log() {
     printf '\n==> %s\n' "$1"
@@ -63,20 +71,32 @@ esac
 log "Installing latest stable Neovim"
 
 tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
+stage=""
+cleanup() {
+    rm -rf -- "$tmp_dir"
+    if [[ -n "$stage" ]]; then
+        sudo rm -rf -- "$stage"
+    fi
+}
+trap cleanup EXIT
 
-curl -fL "$NVIM_URL" \
-    -o "$tmp_dir/nvim-linux-x86_64.tar.gz"
+archive="$tmp_dir/$asset.tar.gz"
+curl -fL "$NVIM_URL" -o "$archive"
 
-sudo rm -rf "$NVIM_INSTALL_DIR"
+# Identical downloads reuse a release, even when installed concurrently.
+digest="$(sha256sum < "$archive")"
+release="/opt/$asset-${digest%% *}"
+if [[ ! -d "$release" ]]; then
+    stage="$(sudo mktemp -d /opt/.nvim-install.XXXXXXXX)"
+    sudo tar --no-same-owner -xzf "$archive" -C "$stage" "$asset"
+    if ! sudo mv -T "$stage/$asset" "$release"; then
+        # Another installer may have published this release first.
+        [[ -d "$release" ]] || exit 1
+    fi
+fi
 
-sudo tar \
-    -C /opt \
-    -xzf "$tmp_dir/nvim-linux-x86_64.tar.gz"
-
-sudo ln -sf \
-    "$NVIM_INSTALL_DIR/bin/nvim" \
-    /usr/local/bin/nvim
+"$release/bin/nvim" --version >/dev/null
+sudo ln -sfT "$release/bin/nvim" /usr/local/bin/nvim
 
 log "Installed Neovim"
 
@@ -88,7 +108,7 @@ log "Installed Neovim"
 
 log "Configuring Neovim"
 
-mkdir -p "$HOME/.config"
+mkdir -p "$CONFIG_DIR"
 
 if [ -L "$NVIM_TARGET" ]; then
     current_target="$(readlink -f "$NVIM_TARGET")"

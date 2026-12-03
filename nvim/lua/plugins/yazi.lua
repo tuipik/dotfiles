@@ -23,7 +23,7 @@ return {
       },
 
       {
-        "<C-Up>",
+        "<leader>Y",
         "<cmd>Yazi toggle<cr>",
         desc = "Resume Yazi",
       },
